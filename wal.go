@@ -1,0 +1,58 @@
+// Package wal implements a tiny write-ahead log for a key value store.
+package wal
+
+import (
+	"bufio"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
+	"io"
+	"os"
+)
+
+// Record kinds stored in the log.
+const (
+	kindPut    byte = 1
+	kindDelete byte = 2
+)
+
+// headerSize is the length and crc prefix of every record.
+const headerSize = 8
+
+// ErrCorrupt is returned when a record fails its checksum.
+var ErrCorrupt = errors.New("wal: corrupt record")
+
+var errShortPayload = errors.New("wal: short payload")
+
+// encodeRecord frames a mutation as [length][crc][kind][keyLen][key][valLen][value].
+func encodeRecord(kind byte, key, value string) []byte {
+	payload := make([]byte, 0, 9+len(key)+len(value))
+	payload = append(payload, kind)
+	payload = binary.BigEndian.AppendUint32(payload, uint32(len(key)))
+	payload = append(payload, key...)
+	payload = binary.BigEndian.AppendUint32(payload, uint32(len(value)))
+	payload = append(payload, value...)
+
+	frame := binary.BigEndian.AppendUint32(nil, uint32(len(payload)))
+	frame = binary.BigEndian.AppendUint32(frame, crc32.ChecksumIEEE(payload))
+	return append(frame, payload...)
+}
+
+// decodePayload parses the payload of a framed record.
+func decodePayload(payload []byte) (byte, string, string, error) {
+	if len(payload) < 9 {
+		return 0, "", "", errShortPayload
+	}
+	kind := payload[0]
+	keyLen := int(binary.BigEndian.Uint32(payload[1:5]))
+	if len(payload) < 5+keyLen+4 {
+		return 0, "", "", errShortPayload
+	}
+	key := string(payload[5 : 5+keyLen])
+	valueLen := int(binary.BigEndian.Uint32(payload[5+keyLen : 9+keyLen]))
+	if len(payload) != 9+keyLen+valueLen {
+		return 0, "", "", errShortPayload
+	}
+	return kind, key, string(payload[9+keyLen:]), nil
+}
+
