@@ -94,3 +94,37 @@ func (l *Log) Close() error {
 	return l.file.Close()
 }
 
+// Replay calls fn for every valid record until the tail is truncated or
+// corrupt. It returns nil for a clean end of file.
+func (l *Log) Replay(fn func(kind byte, key, value string) error) error {
+	if _, err := l.file.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	reader := bufio.NewReader(l.file)
+	for {
+		header := make([]byte, headerSize)
+		if _, err := io.ReadFull(reader, header); err != nil {
+			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				return nil
+			}
+			return err
+		}
+		length := binary.BigEndian.Uint32(header[:4])
+
+		payload := make([]byte, length)
+		if _, err := io.ReadFull(reader, payload); err != nil {
+			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+				return nil
+			}
+			return err
+		}
+
+		kind, key, value, err := decodePayload(payload)
+		if err != nil {
+			return err
+		}
+		if err := fn(kind, key, value); err != nil {
+			return err
+		}
+	}
+}
