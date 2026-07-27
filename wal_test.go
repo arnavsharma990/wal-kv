@@ -3,6 +3,7 @@ package wal
 import (
 	"encoding/binary"
 	"hash/crc32"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -67,6 +68,47 @@ func TestAppendAndReplay(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].key != "a" || got[1].kind != kindDelete {
 		t.Fatalf("replayed = %v", got)
+	}
+}
+
+func TestReplayTruncatedTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log.wal")
+	log, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Append(kindPut, "a", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte{0, 0, 0}); err != nil { // partial header
+		t.Fatal(err)
+	}
+	file.Close()
+
+	reopened, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+
+	count := 0
+	err = reopened.Replay(func(byte, string, string) error {
+		count++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Replay = %v, want a clean stop", err)
+	}
+	if count != 1 {
+		t.Fatalf("replayed %d records, want 1", count)
 	}
 }
 
