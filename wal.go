@@ -56,3 +56,41 @@ func decodePayload(payload []byte) (byte, string, string, error) {
 	return kind, key, string(payload[9+keyLen:]), nil
 }
 
+// Log is an append-only file of framed records.
+type Log struct {
+	file *os.File
+	path string
+	buf  *bufio.Writer
+}
+
+// Open opens (creating if needed) the log file at path.
+func Open(path string) (*Log, error) {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	return &Log{file: file, path: path, buf: bufio.NewWriter(file)}, nil
+}
+
+// Append writes one record and flushes it to the OS.
+func (l *Log) Append(kind byte, key, value string) error {
+	if _, err := l.buf.Write(encodeRecord(kind, key, value)); err != nil {
+		return err
+	}
+	return l.buf.Flush()
+}
+
+// Sync fsyncs the log file.
+func (l *Log) Sync() error {
+	return l.file.Sync()
+}
+
+// Close flushes and closes the log.
+func (l *Log) Close() error {
+	if err := l.buf.Flush(); err != nil {
+		l.file.Close()
+		return err
+	}
+	return l.file.Close()
+}
+
