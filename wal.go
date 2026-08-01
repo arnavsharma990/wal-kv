@@ -110,6 +110,7 @@ func (l *Log) Replay(fn func(kind byte, key, value string) error) error {
 			return err
 		}
 		length := binary.BigEndian.Uint32(header[:4])
+		sum := binary.BigEndian.Uint32(header[4:])
 
 		payload := make([]byte, length)
 		if _, err := io.ReadFull(reader, payload); err != nil {
@@ -117,6 +118,10 @@ func (l *Log) Replay(fn func(kind byte, key, value string) error) error {
 				return nil
 			}
 			return err
+		}
+
+		if crc32.ChecksumIEEE(payload) != sum {
+			return ErrCorrupt
 		}
 
 		kind, key, value, err := decodePayload(payload)
