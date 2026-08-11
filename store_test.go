@@ -52,3 +52,30 @@ func TestPutGet(t *testing.T) {
 	}
 }
 
+func TestDeleteReplay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.wal")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.Put("k", "v"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Delete("k"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if _, ok := reopened.Get("k"); ok {
+		t.Fatal("deleted key came back after replay")
+	}
+}
+
