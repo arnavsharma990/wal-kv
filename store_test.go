@@ -33,3 +33,22 @@ func TestReplayRestoresState(t *testing.T) {
 	}
 }
 
+func TestPutGet(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.wal")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	if err := store.Put("k", "v"); err != nil {
+		t.Fatal(err)
+	}
+	if value, ok := store.Get("k"); !ok || value != "v" {
+		t.Fatalf("Get(k) = %q, %v", value, ok)
+	}
+	if _, ok := store.Get("missing"); ok {
+		t.Fatal("missing key reported present")
+	}
+}
+
