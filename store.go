@@ -41,3 +41,24 @@ func (s *Store) Close() error {
 	return s.log.Close()
 }
 
+// Put writes key=value to the log and applies it in memory.
+func (s *Store) Put(key, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := s.log.Append(kindPut, key, value); err != nil {
+		return err
+	}
+	s.data[key] = value
+	return nil
+}
+
+// Get returns the current value for key.
+func (s *Store) Get(key string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	value, ok := s.data[key]
+	return value, ok
+}
+
