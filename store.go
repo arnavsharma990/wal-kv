@@ -30,6 +30,8 @@ func (s *Store) apply(kind byte, key, value string) error {
 	switch kind {
 	case kindPut:
 		s.data[key] = value
+	case kindDelete:
+		delete(s.data, key)
 	}
 	return nil
 }
@@ -60,5 +62,17 @@ func (s *Store) Get(key string) (string, bool) {
 
 	value, ok := s.data[key]
 	return value, ok
+}
+
+// Delete removes key, logging a tombstone.
+func (s *Store) Delete(key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := s.log.Append(kindDelete, key, ""); err != nil {
+		return err
+	}
+	delete(s.data, key)
+	return nil
 }
 
