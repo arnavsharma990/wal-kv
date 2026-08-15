@@ -10,15 +10,21 @@ type Store struct {
 	path string
 	log  *Log
 	data map[string]string
+	opts Options
 }
 
 // OpenStore opens path and replays its log into memory.
-func OpenStore(path string) (*Store, error) {
+func OpenStore(path string, opts ...Option) (*Store, error) {
+	cfg := Options{SyncWrites: true}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
 	log, err := Open(path)
 	if err != nil {
 		return nil, err
 	}
-	store := &Store{path: path, log: log, data: make(map[string]string)}
+	store := &Store{path: path, log: log, data: make(map[string]string), opts: cfg}
 	if err := log.Replay(store.apply); err != nil {
 		log.Close()
 		return nil, err
@@ -51,6 +57,11 @@ func (s *Store) Put(key, value string) error {
 	if err := s.log.Append(kindPut, key, value); err != nil {
 		return err
 	}
+	if s.opts.SyncWrites {
+		if err := s.log.Sync(); err != nil {
+			return err
+		}
+	}
 	s.data[key] = value
 	return nil
 }
@@ -72,7 +83,25 @@ func (s *Store) Delete(key string) error {
 	if err := s.log.Append(kindDelete, key, ""); err != nil {
 		return err
 	}
+	if s.opts.SyncWrites {
+		if err := s.log.Sync(); err != nil {
+			return err
+		}
+	}
 	delete(s.data, key)
 	return nil
+}
+
+// Option configures the store.
+type Option func(*Options)
+
+// Options holds store settings.
+type Options struct {
+	SyncWrites bool
+}
+
+// WithSync controls fsync after every write.
+func WithSync(enabled bool) Option {
+	return func(o *Options) { o.SyncWrites = enabled }
 }
 
