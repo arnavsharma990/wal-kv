@@ -79,3 +79,26 @@ func TestDeleteReplay(t *testing.T) {
 	}
 }
 
+func TestReopenAfterWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.wal")
+	store, err := OpenStore(path, WithSync(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put("durable", "yes"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if value, ok := reopened.Get("durable"); !ok || value != "yes" {
+		t.Fatalf("Get(durable) = %q, %v", value, ok)
+	}
+}
+
