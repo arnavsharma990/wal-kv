@@ -1,6 +1,7 @@
 package wal
 
 import (
+	"os"
 	"sync"
 )
 
@@ -105,3 +106,39 @@ func WithSync(enabled bool) Option {
 	return func(o *Options) { o.SyncWrites = enabled }
 }
 
+// Compact rewrites the log with only the live records.
+func (s *Store) Compact() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tmp := s.path + ".compact"
+	log, err := Open(tmp)
+	if err != nil {
+		return err
+	}
+	for key, value := range s.data {
+		if err := log.Append(kindPut, key, value); err != nil {
+			log.Close()
+			return err
+		}
+	}
+	if err := log.Sync(); err != nil {
+		log.Close()
+		return err
+	}
+	if err := log.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	if err := s.log.Close(); err != nil {
+		return err
+	}
+	newLog, err := Open(s.path)
+	if err != nil {
+		return err
+	}
+	s.log = newLog
+	return nil
+}
