@@ -2,6 +2,7 @@ package wal
 
 import (
 	"os"
+	"path/filepath"
 	"sync"
 )
 
@@ -131,6 +132,10 @@ func (s *Store) Compact() error {
 	}
 	if err := os.Rename(tmp, s.path); err != nil {
 		return err
+	}
+	if dir, err := os.Open(filepath.Dir(s.path)); err == nil {
+		dir.Sync()
+		dir.Close()
 	}
 	if err := s.log.Close(); err != nil {
 		return err
