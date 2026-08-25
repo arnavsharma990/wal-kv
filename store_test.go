@@ -134,3 +134,38 @@ func TestCompactShrinksLog(t *testing.T) {
 	}
 }
 
+func TestReopenAfterCompaction(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.wal")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put("a", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put("b", "2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Delete("a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Compact(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if _, ok := reopened.Get("a"); ok {
+		t.Fatal("deleted key survived compaction")
+	}
+	if value, ok := reopened.Get("b"); !ok || value != "2" {
+		t.Fatalf("Get(b) = %q, %v", value, ok)
+	}
+}
+
