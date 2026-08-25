@@ -26,3 +26,10 @@ value, ok := store.Get("user:1")
 - `store.go` - key value store on top of the log
 - `*_test.go` - tests
 
+## Durability
+
+Writes are fsynced by default (`WithSync(false)` trades durability for speed).
+Replay stops at the first truncated or corrupt record, keeping everything
+before it - so a crash mid-append loses at most the last record. Compaction
+rewrites live records to a temporary file, fsyncs it, renames it over the log
+and fsyncs the directory, so readers never observe a partial log.
