@@ -169,3 +169,34 @@ func TestReopenAfterCompaction(t *testing.T) {
 	}
 }
 
+func TestReopenWithTruncatedTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.wal")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put("a", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write([]byte{0, 0, 0, 9, 1, 2}); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("OpenStore = %v, want the truncated tail tolerated", err)
+	}
+	defer reopened.Close()
+	if value, ok := reopened.Get("a"); !ok || value != "1" {
+		t.Fatalf("Get(a) = %q, %v", value, ok)
+	}
+}
