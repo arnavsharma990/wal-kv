@@ -1,6 +1,7 @@
 package wal
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -99,6 +100,37 @@ func TestReopenAfterWrite(t *testing.T) {
 	defer reopened.Close()
 	if value, ok := reopened.Get("durable"); !ok || value != "yes" {
 		t.Fatalf("Get(durable) = %q, %v", value, ok)
+	}
+}
+
+func TestCompactShrinksLog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.wal")
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	for i := 0; i < 100; i++ {
+		if err := store.Put("hot", "value"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.Compact(); err != nil {
+		t.Fatal(err)
+	}
+
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Size() >= before.Size() {
+		t.Fatalf("size %d -> %d, want a shrink", before.Size(), after.Size())
 	}
 }
 
